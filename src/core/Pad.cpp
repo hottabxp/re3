@@ -2711,9 +2711,10 @@ int16 CPad::LookAroundLeftRight(void)
 {
 	float axis = GetPad(0)->NewState.RightStickX;
 
-	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
-		return (int16) ( (axis + ( ( axis > 0 ) ? -85 : 85) )
-							* (127.0f / 32.0f) ); // 3.96875f
+	// Respond from ~20% stick deflection (was ~66%), keeping the same top speed.
+	if ( Abs(axis) > 26 && !GetLookBehindForPed() )
+		return (int16) ( (axis + ( ( axis > 0 ) ? -26 : 26) )
+							* (171.0f / 102.0f) );
 
 	else if ( TheCamera.Cams[0].Using3rdPersonMouseCam() && Abs(axis) > 10 )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -10 : 10) )
@@ -2734,9 +2735,9 @@ int16 CPad::LookAroundUpDown(void)
 		axis = -axis;
 #endif
 
-	if ( Abs(axis) > 85 && !GetLookBehindForPed() )
-		return (int16) ( (axis + ( ( axis > 0 ) ? -85 : 85) )
-							* (127.0f / 32.0f) ); // 3.96875f
+	if ( Abs(axis) > 26 && !GetLookBehindForPed() )
+		return (int16) ( (axis + ( ( axis > 0 ) ? -26 : 26) )
+							* (171.0f / 102.0f) );
 
 	else if ( TheCamera.Cams[0].Using3rdPersonMouseCam() && Abs(axis) > 40 )
 		return (int16) ( (axis + ( ( axis > 0 ) ? -40 : 40) )

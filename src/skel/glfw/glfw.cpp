@@ -2575,6 +2575,20 @@ void CapturePad(RwInt32 padID)
 
 		if ( Abs(rightStickPos.y) > 0.3f )
 			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
+
+		if (ControlsManager.m_NewState.isGamepad) {
+			// Analog triggers: GTA3 accelerates/brakes through Cross/Square, so feed L2/R2 into
+			// those (GLFW reports 0.0 for axes a gamepad doesn't have; those are skipped).
+			const float lt = gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER];
+			const float rt = gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
+			if (rt != 0.0f)
+				pad->PCTempJoyState.Cross  = Max(pad->PCTempJoyState.Cross,  (int16)((rt + 1.0f) * 127.5f));
+			if (lt != 0.0f)
+				pad->PCTempJoyState.Square = Max(pad->PCTempJoyState.Square, (int16)((lt + 1.0f) * 127.5f));
+			// Start pauses the game; no controller action feeds NewState.Start (cf. the XInput path).
+			if (gamepadState.buttons[GLFW_GAMEPAD_BUTTON_START])
+				pad->PCTempJoyState.Start = 255;
+		}
 	}
 
 	_psHandleVibration();
