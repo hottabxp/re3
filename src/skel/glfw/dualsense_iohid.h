@@ -16,6 +16,8 @@
 
 #if defined(__APPLE__)
 
+#include <stdint.h>
+
 struct GLFWgamepadstate;
 
 namespace DualSenseIOHID
@@ -26,6 +28,10 @@ namespace DualSenseIOHID
 	// Fill 'state' from the most recent report. Returns false if no report has arrived yet
 	// (caller should fall back to GLFW's own reading of the joystick).
 	bool read(GLFWgamepadstate *state);
+
+	// Drive the two rumble motors (0..255 each). Sends an output report only when the value
+	// changes. Returns false if no controller is connected or the report was rejected.
+	bool rumble(uint8_t left, uint8_t right);
 }
 
 #endif

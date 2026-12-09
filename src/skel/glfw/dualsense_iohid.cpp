@@ -25,6 +25,9 @@ namespace
 
 	IOHIDManagerRef gManager = nullptr;
 	IOHIDDeviceRef  gDevice  = nullptr;
+	bool            gBluetooth = false;
+	uint8_t         gOutputSequence = 0;
+	uint8_t         gLastRumble[2] = { 1, 1 };   // force the first report
 	uint8_t         gReportBuffer[kLengthBT] = {};
 	uint8_t         gReport[kLengthBT] = {};
 	volatile int32_t gReportLength = 0;   // published last, read first: lock-free snapshot
@@ -78,6 +81,12 @@ namespace
 		CFRetain(device);
 		gDevice = device;
 		gReportLength = 0;
+		gLastRumble[0] = gLastRumble[1] = 1;   // force the first output report
+
+		gBluetooth = false;
+		CFTypeRef transport = IOHIDDeviceGetProperty(device, CFSTR(kIOHIDTransportKey));
+		if (transport && CFGetTypeID(transport) == CFStringGetTypeID() && CFStringCompare((CFStringRef)transport, CFSTR("Bluetooth"), 0) == kCFCompareEqualTo)
+			gBluetooth = true;
 
 		IOHIDDeviceRegisterInputReportCallback(device, gReportBuffer, sizeof(gReportBuffer), reportCallback, nullptr);
 		IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
@@ -194,6 +203,74 @@ read(GLFWgamepadstate *state)
 	state->buttons[GLFW_GAMEPAD_BUTTON_DPAD_LEFT]  = pressed(left);
 
 	return true;
+}
+
+namespace
+{
+	// Reflected CRC-32 (poly 0xEDB88320) without the usual final inversion, as used by the Linux driver.
+	uint32_t crc32Raw(uint32_t crc, const uint8_t *data, size_t length)
+	{
+		static uint32_t table[256];
+		static bool tableReady = false;
+		if (!tableReady) {
+			for (uint32_t i = 0; i < 256; i++) {
+				uint32_t c = i;
+				for (int k = 0; k < 8; k++)
+					c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+				table[i] = c;
+			}
+			tableReady = true;
+		}
+		for (size_t i = 0; i < length; i++)
+			crc = table[(crc ^ data[i]) & 0xFF] ^ (crc >> 8);
+		return crc;
+	}
+}
+
+bool
+rumble(uint8_t left, uint8_t right)
+{
+	if (!gDevice)
+		return false;
+	if (left == gLastRumble[0] && right == gLastRumble[1])
+		return true;
+	gLastRumble[0] = left;
+	gLastRumble[1] = right;
+
+	// Output report layout (Linux drivers/hid/hid-playstation.c, struct dualsense_output_report_*):
+	//   USB:  [0]=0x02, common at 1, 63 bytes total.
+	//   BT:   [0]=0x31, [1]=sequence<<4, [2]=0x10, common at 3, 78 bytes total, CRC-32 (seed 0xA2)
+	//         over the report in the last 4 bytes.
+	// common: valid_flag0, valid_flag1, motor_right, motor_left, ...
+	uint8_t report[78];
+	memset(report, 0, sizeof(report));
+	uint8_t *common;
+	size_t length;
+	uint32_t reportID;
+	if (gBluetooth) {
+		reportID = 0x31;
+		report[0] = 0x31;
+		report[1] = (uint8_t)(gOutputSequence++ << 4);
+		report[2] = 0x10;
+		common = report + 3;
+		length = 78;
+	} else {
+		reportID = 0x02;
+		report[0] = 0x02;
+		common = report + 1;
+		length = 63;
+	}
+	common[0] = 0x03;   // valid_flag0: compatible vibration | haptics select
+	common[2] = right;
+	common[3] = left;
+	if (gBluetooth) {
+		const uint8_t seed = 0xA2;
+		uint32_t crc = crc32Raw(0xFFFFFFFFu, &seed, 1);
+		crc = ~crc32Raw(crc, report, length - 4);
+		for (int i = 0; i < 4; i++)
+			report[length - 4 + i] = (uint8_t)(crc >> (8 * i));
+	}
+	return IOHIDDeviceSetReport(gDevice, kIOHIDReportTypeOutput, reportID, report, (CFIndex)length) == kIOReturnSuccess;
 }
 
 }

@@ -391,6 +391,23 @@ static void _psHandleVibration()
 		hidSendVibrationValues(SwitchVibrationDeviceHandles[target_device], SwitchVibrationValues, 2);
 	}
 }
+#elif defined(__APPLE__)
+// Rumble for the DualSense through the raw HID bridge (see dualsense_iohid.cpp).
+static void _psInitializeVibration() {}
+static void _psHandleVibration()
+{
+	CPad *pad = CPad::GetPad(0);
+
+	if (pad->ShakeDur < CTimer::GetTimeStepInMilliseconds())
+		pad->ShakeDur = 0;
+	else
+		pad->ShakeDur -= CTimer::GetTimeStepInMilliseconds();
+
+	uint8 strength = 0;
+	if (pad->ShakeDur != 0 && FrontEndMenuManager.m_PrefsUseVibration)
+		strength = Min(255, pad->ShakeFreq * 2);
+	DualSenseIOHID::rumble(strength, strength);
+}
 #else
 static void _psInitializeVibration() {}
 static void _psHandleVibration() {}
@@ -1825,7 +1842,7 @@ void
 cursorCB(GLFWwindow* window, double xpos, double ypos) {
 	if (!FrontEndMenuManager.m_bMenuActive)
 		return;
-	
+
 	int winw, winh;
 	glfwGetWindowSize(PSGLOBAL(window), &winw, &winh);
 	FrontEndMenuManager.m_nMouseTempPosX = xpos * (RsGlobal.maximumWidth / winw);
