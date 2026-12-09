@@ -2827,10 +2827,14 @@ wchar *CControllerConfigManager::GetButtonComboText(e_ControllerAction action)
 void CControllerConfigManager::SetControllerKeyAssociatedWithAction(e_ControllerAction action, int32 key, eControllerType type)
 {
 	ResetSettingOrder(action);
-	int numOfSettings = GetNumOfSettingsForAction(action);
-	
+	// Keep the slot this setting occupies after compaction; only a new setting takes the next free one.
+	// Using numOfSettings + 1 unconditionally pushed a re-assigned setting one past the last slot
+	// whenever the action already had three other bindings (keyboard, second keyboard, mouse), and
+	// SaveINIControllerSettings only writes slots up to MAX_SETORDERS-1, so the joystick binding was
+	// silently dropped from the ini on every save.
+	if (m_aSettings[action][type].m_ContSetOrder == 0)
+		m_aSettings[action][type].m_ContSetOrder = GetNumOfSettingsForAction(action) + 1;
 	m_aSettings[action][type].m_Key = key;
-	m_aSettings[action][type].m_ContSetOrder = numOfSettings + 1;
 }
 
 int32 CControllerConfigManager::GetMouseButtonAssociatedWithAction(e_ControllerAction action)
@@ -2840,10 +2844,12 @@ int32 CControllerConfigManager::GetMouseButtonAssociatedWithAction(e_ControllerA
 
 void CControllerConfigManager::SetMouseButtonAssociatedWithAction(e_ControllerAction action, int32 button)
 {
-	int numOfSettings = GetNumOfSettingsForAction(action);
-	
+	// Same slot discipline as SetControllerKeyAssociatedWithAction: compact, then keep this setting's
+	// slot or take the next free one, never one past the last slot.
+	ResetSettingOrder(action);
+	if (m_aSettings[action][MOUSE].m_ContSetOrder == 0)
+		m_aSettings[action][MOUSE].m_ContSetOrder = GetNumOfSettingsForAction(action) + 1;
 	m_aSettings[action][MOUSE].m_Key = button;
-	m_aSettings[action][MOUSE].m_ContSetOrder = numOfSettings + 1;
 }
 
 void CControllerConfigManager::ResetSettingOrder(e_ControllerAction action)
