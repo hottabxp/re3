@@ -65,6 +65,8 @@ long _dwOperatingSystemVersion;
 #include <GLFW/glfw3native.h>
 #endif
 
+#include "dualsense_iohid.h"
+
 #define MAX_SUBSYSTEMS		(16)
 
 rw::EngineOpenParams openParams;
@@ -1039,6 +1041,11 @@ void psPostRWinit(void)
 
 	_InputInitialiseJoys();
 	_InputInitialiseMouse();
+
+#ifdef __APPLE__
+	// DualSense over Bluetooth: macOS mis-reports its buttons through HID, so read it separately.
+	DualSenseIOHID::init();
+#endif
 
 	if(!(vm.flags & rwVIDEOMODEEXCLUSIVE))
 		glfwSetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
@@ -2487,6 +2494,18 @@ void CapturePad(RwInt32 padID)
 	ControlsManager.m_NewState.numButtons = numButtons;
 	ControlsManager.m_NewState.id = glfwPad;
 	ControlsManager.m_NewState.isGamepad = glfwGetGamepadState(glfwPad, &gamepadState);
+#ifdef __APPLE__
+	{
+		// On macOS the DualSense's HID element values are synthesised by the system and come out
+		// wrong (face buttons stuck on); take its state from the raw input report instead.
+		const char *joyName = glfwGetJoystickName(glfwPad);
+		GLFWgamepadstate dualsenseState;
+		if (joyName && strstr(joyName, "DualSense") && DualSenseIOHID::read(&dualsenseState)) {
+			gamepadState = dualsenseState;
+			ControlsManager.m_NewState.isGamepad = GLFW_TRUE;
+		}
+	}
+#endif
 	if (ControlsManager.m_NewState.isGamepad) {
 		memcpy(&ControlsManager.m_NewState.mappedButtons, gamepadState.buttons, sizeof(gamepadState.buttons));
 		float lt = gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER], rt = gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
