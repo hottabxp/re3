@@ -445,18 +445,21 @@ void CControllerConfigManager::InitDefaultControlConfigJoyPad(uint32 buttons)
 		// Button ids for the GLFW gamepad path are assigned by MapIdToButtonId (see UpdateJoyButtonState):
 		// 1 B/Circle, 2 A/Cross, 3 X/Square, 4 Y/Triangle, 5 LT, 6 RT, 7 LB, 8 RB, 9 Back/Share,
 		// 10 L3, 11 R3, 12 Start, 13-16 D-pad up/right/down/left. These defaults follow the modern
-		// (GTA IV/V and Definitive Edition) layout; L2/R2 additionally work as analog brake/throttle
-		// in vehicles (see CapturePad), and Start pauses the game.
+		// (GTA IV/V and Definitive Edition) layout: L2 aims and R2 fires on foot while both work as
+		// analog brake/throttle in vehicles (see CapturePad), the D-pad selects weapons, L1/R1 switch
+		// aim target, and Start pauses the game.
 		switch (btn)
 		{
 		IF_BTN_IN_RANGE(16)
 			SetControllerKeyAssociatedWithAction(GO_LEFT,                           16, JOYSTICK);
+			SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_LEFT,              16, JOYSTICK);
 			SetControllerKeyAssociatedWithAction(VEHICLE_LOOKLEFT,                  16, JOYSTICK);
 		IF_BTN_IN_RANGE(15)
 			SetControllerKeyAssociatedWithAction(GO_BACK,                           15, JOYSTICK);
 			SetControllerKeyAssociatedWithAction(TOGGLE_SUBMISSIONS,                15, JOYSTICK);
 		IF_BTN_IN_RANGE(14)
 			SetControllerKeyAssociatedWithAction(GO_RIGHT,                          14, JOYSTICK);
+			SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_RIGHT,             14, JOYSTICK);
 			SetControllerKeyAssociatedWithAction(VEHICLE_LOOKRIGHT,                 14, JOYSTICK);
 		IF_BTN_IN_RANGE(13)
 			SetControllerKeyAssociatedWithAction(GO_FORWARD,                        13, JOYSTICK);
@@ -472,11 +475,13 @@ void CControllerConfigManager::InitDefaultControlConfigJoyPad(uint32 buttons)
 			SetControllerKeyAssociatedWithAction(VEHICLE_CHANGE_RADIO_STATION,       9, JOYSTICK);
 		IF_BTN_IN_RANGE(8)
 			SetControllerKeyAssociatedWithAction(VEHICLE_HANDBRAKE,                  8, JOYSTICK);
-			SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_RIGHT,             8, JOYSTICK);
+			SetControllerKeyAssociatedWithAction(PED_CYCLE_TARGET_RIGHT,             8, JOYSTICK);
 		IF_BTN_IN_RANGE(7)
-			SetControllerKeyAssociatedWithAction(PED_CYCLE_WEAPON_LEFT,              7, JOYSTICK);
+			SetControllerKeyAssociatedWithAction(PED_CYCLE_TARGET_LEFT,              7, JOYSTICK);
+		IF_BTN_IN_RANGE(6)
+			SetControllerKeyAssociatedWithAction(PED_FIREWEAPON,                     6, JOYSTICK);   // R2
 		IF_BTN_IN_RANGE(5)
-			SetControllerKeyAssociatedWithAction(PED_LOCK_TARGET,                    5, JOYSTICK);
+			SetControllerKeyAssociatedWithAction(PED_LOCK_TARGET,                    5, JOYSTICK);   // L2 (hold to aim)
 		/*******************************************************************************************/
 		IF_BTN_IN_RANGE(4)
 			SetControllerKeyAssociatedWithAction(VEHICLE_ENTER_EXIT,                 4, JOYSTICK);
@@ -489,9 +494,8 @@ void CControllerConfigManager::InitDefaultControlConfigJoyPad(uint32 buttons)
 			SetControllerKeyAssociatedWithAction(VEHICLE_ACCELERATE,                 2, JOYSTICK);
 			SetControllerKeyAssociatedWithAction(PED_SPRINT,                         2, JOYSTICK);
 		IF_BTN_IN_RANGE(1)
-			SetControllerKeyAssociatedWithAction(PED_FIREWEAPON,                     1, JOYSTICK);
 #ifdef BIND_VEHICLE_FIREWEAPON
-			SetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON,                 1, JOYSTICK);
+			SetControllerKeyAssociatedWithAction(VEHICLE_FIREWEAPON,                 1, JOYSTICK);   // Circle: drive-by fire
 #endif
 		}
 	}
