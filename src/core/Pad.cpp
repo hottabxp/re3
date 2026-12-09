@@ -17,6 +17,7 @@
 #include "Frontend.h"
 #include "Camera.h"
 #include "Game.h"
+#include "main.h"
 #include "CutsceneMgr.h"
 #include "Font.h"
 #include "Hud.h"
@@ -606,8 +607,19 @@ void CPad::UpdateMouse()
 
 		PCTempMouseControllerState.Clear();
 
-		PCTempMouseControllerState.x = (float)(signX * (xpos - PSGLOBAL(lastMousePos.x)));
-		PCTempMouseControllerState.y = (float)(signy * (ypos - PSGLOBAL(lastMousePos.y)));
+		// The camera consumes (cursor - lastMousePos) as relative movement. A cursor warp or the window
+		// gaining focus can move the cursor hundreds of pixels in one frame, which DirectInput-style
+		// relative input never delivers; treat such a jump as a warp rather than as movement.
+		const float mouseDX = (float)(xpos - PSGLOBAL(lastMousePos.x));
+		const float mouseDY = (float)(ypos - PSGLOBAL(lastMousePos.y));
+		const bool mouseJump = (mouseDX > 200.f || mouseDX < -200.f || mouseDY > 200.f || mouseDY < -200.f);
+		if (mouseJump) {
+			PCTempMouseControllerState.x = 0.f;
+			PCTempMouseControllerState.y = 0.f;
+		} else {
+			PCTempMouseControllerState.x = (float)(signX * mouseDX);
+			PCTempMouseControllerState.y = (float)(signy * mouseDY);
+		}
 		PCTempMouseControllerState.LMB = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_LEFT);
 		PCTempMouseControllerState.RMB = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_RIGHT);
 		PCTempMouseControllerState.MMB = glfwGetMouseButton(PSGLOBAL(window), GLFW_MOUSE_BUTTON_MIDDLE);
@@ -622,6 +634,7 @@ void CPad::UpdateMouse()
 		PSGLOBAL(lastMousePos.x) = xpos;
 		PSGLOBAL(lastMousePos.y) = ypos;
 		PSGLOBAL(mouseWheel) = 0.0f;
+
 
 		OldMouseControllerState = NewMouseControllerState;
 		NewMouseControllerState = PCTempMouseControllerState;

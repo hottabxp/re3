@@ -1816,14 +1816,30 @@ cursorCB(GLFWwindow* window, double xpos, double ypos) {
 	FrontEndMenuManager.m_nMouseTempPosY = ypos * (RsGlobal.maximumHeight / winh);
 }
 
+// The in-game camera is driven by (cursor - lastMousePos) each frame. When the cursor enters the
+// window or the window gains focus, the cursor can be anywhere relative to that reference, which
+// would read as a huge movement and throw the camera; make the reference follow the cursor instead.
+static void
+psResyncMousePosition(GLFWwindow* window)
+{
+	double xpos, ypos;
+	glfwGetCursorPos(window, &xpos, &ypos);
+	PSGLOBAL(lastMousePos.x) = (RwInt32)xpos;
+	PSGLOBAL(lastMousePos.y) = (RwInt32)ypos;
+}
+
 void
 cursorEnterCB(GLFWwindow* window, int entered) {
 	PSGLOBAL(cursorIsInWindow) = !!entered;
+	if (entered)
+		psResyncMousePosition(window);
 }
 
 void
 windowFocusCB(GLFWwindow* window, int focused) {
 	WindowFocused = !!focused;
+	if (focused)
+		psResyncMousePosition(window);
 }
 
 void
