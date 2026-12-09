@@ -884,11 +884,15 @@ psSelectDevice()
 			}
 		}
 
-		if(bestFsMode < 0){
+		if(FrontEndMenuManager.m_nPrefsWindowed && bestWndMode >= 0){
+			// Windowed mode must not depend on a fullscreen mode that fits the requested size:
+			// a settings file carried over from a machine with a different display has none.
+			GcurSelVM = bestWndMode;
+		}else if(bestFsMode < 0){
 			printf("WARNING: Cannot find desired video mode, selecting device cancelled\n");
 			return FALSE;
-		}
-		GcurSelVM = bestFsMode;
+		}else
+			GcurSelVM = bestFsMode;
 
 		FrontEndMenuManager.m_nDisplayVideoMode = GcurSelVM;
 		FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode;
