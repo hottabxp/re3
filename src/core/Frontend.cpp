@@ -3822,6 +3822,15 @@ CMenuManager::LoadSettings()
 	}
 #endif
 
+#ifdef RW_GL3
+	// Apply the default gamepad bindings as soon as a mapped controller is present, instead of
+	// only when the user leaves Joypad Setup; fresh installs otherwise start with no bindings.
+	if (PSGLOBAL(joy1id) != -1 && ControlsManager.ms_padButtonsInited < 16) {
+		ControlsManager.InitDefaultControlConfigJoyPad(16);
+		SaveINIControllerSettings();
+	}
+#endif
+
 	m_PrefsVsync = m_PrefsVsyncDisp;
 	CRenderer::ms_lodDistScale = m_PrefsLOD;
 
