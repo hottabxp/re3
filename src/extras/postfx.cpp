@@ -12,6 +12,9 @@
 #include "Camera.h"
 #include "MBlur.h"
 #include "postfx.h"
+#ifdef RW_GL3
+#include "crossplatform.h"
+#endif
 
 RwRaster *CPostFX::pFrontBuffer;
 RwRaster *CPostFX::pBackBuffer;
@@ -21,6 +24,9 @@ bool CPostFX::MotionBlurOn = false;
 
 static RwIm2DVertex Vertex[4];
 static RwIm2DVertex Vertex2[4];
+// The window's real pixel raster. On Retina displays re3 sizes its camera raster in points while
+// GL copies in pixels, so the post-FX buffers have to be sized and copied from this one.
+static RwRaster *pWindowRaster;
 static RwImVertexIndex Index[6] = { 0, 1, 2, 0, 2, 3 };
 
 #ifdef RW_D3D9
@@ -51,23 +57,44 @@ CPostFX::Open(RwCamera *cam)
 	if(pFrontBuffer)
 		Close();
 
-	uint32 width  = Pow(2.0f, int32(log2(RwRasterGetWidth (RwCameraGetRaster(cam))))+1);
-	uint32 height = Pow(2.0f, int32(log2(RwRasterGetHeight(RwCameraGetRaster(cam))))+1);
+	// The frame is copied 1:1 into the top-left corner of power-of-two sized textures, so the
+	// full-screen quad has to cover the *screen* and sample only the used part of the texture.
+	// Sizing the quad by the padded texture instead shifts and magnifies the image (by 2x when
+	// the screen width is a power of two, e.g. a 2048px Retina frame buffer).
+	uint32 screenWidth  = RwRasterGetWidth (RwCameraGetRaster(cam));
+	uint32 screenHeight = RwRasterGetHeight(RwCameraGetRaster(cam));
+	pWindowRaster = RwCameraGetRaster(cam);
+	uint32 pixelWidth  = screenWidth;
+	uint32 pixelHeight = screenHeight;
+#ifdef RW_GL3
+	{
+		int fw = 0, fh = 0;
+		psGetFrameBufferSize(&fw, &fh);
+		if (fw > 0 && fh > 0) {
+			pixelWidth  = fw;
+			pixelHeight = fh;
+		}
+	}
+#endif
+	uint32 width  = Pow(2.0f, int32(log2(pixelWidth ))+1);
+	uint32 height = Pow(2.0f, int32(log2(pixelHeight))+1);
 	uint32 depth  = RwRasterGetDepth(RwCameraGetRaster(cam));
 	pFrontBuffer = RwRasterCreate(width, height, depth, rwRASTERTYPECAMERATEXTURE);
 	pBackBuffer = RwRasterCreate(width, height, depth, rwRASTERTYPECAMERATEXTURE);
 	bJustInitialised = true;
 
 	float zero, xmax, ymax;
+	const float umax = (float)pixelWidth  / width;
+	const float vmax = (float)pixelHeight / height;
 
 	if(RwRasterGetDepth(RwCameraGetRaster(cam)) == 16){
 		zero = HALFPX;
-		xmax = width + HALFPX;
-		ymax = height + HALFPX;
+		xmax = screenWidth + HALFPX;
+		ymax = screenHeight + HALFPX;
 	}else{
 		zero = -HALFPX;
-		xmax = width - HALFPX;
-		ymax = height - HALFPX;
+		xmax = screenWidth - HALFPX;
+		ymax = screenHeight - HALFPX;
 	}
 
 	RwIm2DVertexSetScreenX(&Vertex[0], zero);
@@ -85,7 +112,7 @@ CPostFX::Open(RwCamera *cam)
 	RwIm2DVertexSetCameraZ(&Vertex[1], RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetRecipCameraZ(&Vertex[1], 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetU(&Vertex[1], 0.0f, 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetV(&Vertex[1], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetV(&Vertex[1], vmax, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetIntRGBA(&Vertex[1], 255, 255, 255, 255);
 
 	RwIm2DVertexSetScreenX(&Vertex[2], xmax);
@@ -93,8 +120,8 @@ CPostFX::Open(RwCamera *cam)
 	RwIm2DVertexSetScreenZ(&Vertex[2], RwIm2DGetNearScreenZ());
 	RwIm2DVertexSetCameraZ(&Vertex[2], RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetRecipCameraZ(&Vertex[2], 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetU(&Vertex[2], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetV(&Vertex[2], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetU(&Vertex[2], umax, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetV(&Vertex[2], vmax, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetIntRGBA(&Vertex[2], 255, 255, 255, 255);
 
 	RwIm2DVertexSetScreenX(&Vertex[3], xmax);
@@ -102,7 +129,7 @@ CPostFX::Open(RwCamera *cam)
 	RwIm2DVertexSetScreenZ(&Vertex[3], RwIm2DGetNearScreenZ());
 	RwIm2DVertexSetCameraZ(&Vertex[3], RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetRecipCameraZ(&Vertex[3], 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetU(&Vertex[3], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetU(&Vertex[3], umax, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetV(&Vertex[3], 0.0f, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetIntRGBA(&Vertex[3], 255, 255, 255, 255);
 
@@ -122,7 +149,7 @@ CPostFX::Open(RwCamera *cam)
 	RwIm2DVertexSetCameraZ(&Vertex2[1], RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetRecipCameraZ(&Vertex2[1], 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetU(&Vertex2[1], 0.0f, 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetV(&Vertex2[1], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetV(&Vertex2[1], vmax, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetIntRGBA(&Vertex2[1], 255, 255, 255, 255);
 
 	RwIm2DVertexSetScreenX(&Vertex2[2], xmax + 2.0f);
@@ -130,8 +157,8 @@ CPostFX::Open(RwCamera *cam)
 	RwIm2DVertexSetScreenZ(&Vertex2[2], RwIm2DGetNearScreenZ());
 	RwIm2DVertexSetCameraZ(&Vertex2[2], RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetRecipCameraZ(&Vertex2[2], 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetU(&Vertex2[2], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetV(&Vertex2[2], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetU(&Vertex2[2], umax, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetV(&Vertex2[2], vmax, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetIntRGBA(&Vertex2[2], 255, 255, 255, 255);
 
 	RwIm2DVertexSetScreenX(&Vertex2[3], xmax + 2.0f);
@@ -139,7 +166,7 @@ CPostFX::Open(RwCamera *cam)
 	RwIm2DVertexSetScreenZ(&Vertex2[3], RwIm2DGetNearScreenZ());
 	RwIm2DVertexSetCameraZ(&Vertex2[3], RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetRecipCameraZ(&Vertex2[3], 1.0f/RwCameraGetNearClipPlane(cam));
-	RwIm2DVertexSetU(&Vertex2[3], 1.0f, 1.0f/RwCameraGetNearClipPlane(cam));
+	RwIm2DVertexSetU(&Vertex2[3], umax, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetV(&Vertex2[3], 0.0f, 1.0f/RwCameraGetNearClipPlane(cam));
 	RwIm2DVertexSetIntRGBA(&Vertex2[3], 255, 255, 255, 255);
 
@@ -370,7 +397,7 @@ void
 CPostFX::GetBackBuffer(RwCamera *cam)
 {
 	RwRasterPushContext(pBackBuffer);
-	RwRasterRenderFast(RwCameraGetRaster(cam), 0, 0);
+	RwRasterRenderFast(pWindowRaster, 0, 0);
 	RwRasterPopContext();
 }
 
@@ -464,7 +491,7 @@ CPostFX::Render(RwCamera *cam, uint32 red, uint32 green, uint32 blue, uint32 blu
 
 	if(NeedFrontBuffer(type)){
 		RwRasterPushContext(pFrontBuffer);
-		RwRasterRenderFast(RwCameraGetRaster(cam), 0, 0);
+		RwRasterRenderFast(pWindowRaster, 0, 0);
 		RwRasterPopContext();
 		bJustInitialised = false;
 	}else

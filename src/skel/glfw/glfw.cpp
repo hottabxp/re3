@@ -681,6 +681,15 @@ RwBool IsForegroundApp()
 {
 	return !!ForegroundApp;
 }
+
+void
+psGetFrameBufferSize(int *width, int *height)
+{
+	if (PSGLOBAL(window))
+		glfwGetFramebufferSize(PSGLOBAL(window), width, height);
+	else
+		*width = *height = 0;
+}
 /*
 UINT GetBestRefreshRate(UINT width, UINT height, UINT depth)
 {
