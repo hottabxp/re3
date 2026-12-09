@@ -3254,7 +3254,8 @@ CAutomobile::VehicleDamage(float impulse, uint16 damagedPiece)
 		   FindPlayerVehicle()->m_vecMoveSpeed.Magnitude() > 0.1f)
 			FindPlayerPed()->SetWantedLevelNoDrop(1);
 
-		if(GetStatus() == STATUS_PLAYER && impulse > 50.0f){
+		if(GetStatus() == STATUS_PLAYER && impulse > 12.0f){
+			// Rumble from light bumps upwards, harder with the impact (was only above a very hard 50).
 			uint8 freq = Min(0.4f*impulse*2000.0f/m_fMass + 100.0f, 250.0f);
 			CPad::GetPad(0)->StartShake(40000/freq, freq);
 		}

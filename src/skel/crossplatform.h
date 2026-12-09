@@ -95,6 +95,10 @@ enum eGameState
 extern RwUInt32 gGameState;
 
 RwBool IsForegroundApp();
+#ifdef RW_GL3
+// Real frame buffer size in pixels (differs from the window size on HiDPI/Retina displays).
+void psGetFrameBufferSize(int *width, int *height);
+#endif
 
 #ifndef MAX_PATH
     #if !defined _WIN32 || defined __MINGW32__

@@ -65,6 +65,11 @@ long _dwOperatingSystemVersion;
 #include <GLFW/glfw3native.h>
 #endif
 
+#include "dualsense_iohid.h"
+
+class CVehicle;
+CVehicle *FindPlayerVehicle(void);	// PlayerInfo.h
+
 #define MAX_SUBSYSTEMS		(16)
 
 rw::EngineOpenParams openParams;
@@ -389,6 +394,23 @@ static void _psHandleVibration()
 		hidSendVibrationValues(SwitchVibrationDeviceHandles[target_device], SwitchVibrationValues, 2);
 	}
 }
+#elif defined(__APPLE__)
+// Rumble for the DualSense through the raw HID bridge (see dualsense_iohid.cpp).
+static void _psInitializeVibration() {}
+static void _psHandleVibration()
+{
+	CPad *pad = CPad::GetPad(0);
+
+	if (pad->ShakeDur < CTimer::GetTimeStepInMilliseconds())
+		pad->ShakeDur = 0;
+	else
+		pad->ShakeDur -= CTimer::GetTimeStepInMilliseconds();
+
+	uint8 strength = 0;
+	if (pad->ShakeDur != 0 && FrontEndMenuManager.m_PrefsUseVibration)
+		strength = Min(255, pad->ShakeFreq * 2);
+	DualSenseIOHID::rumble(strength, strength);
+}
 #else
 static void _psInitializeVibration() {}
 static void _psHandleVibration() {}
@@ -679,6 +701,15 @@ RwBool IsForegroundApp()
 {
 	return !!ForegroundApp;
 }
+
+void
+psGetFrameBufferSize(int *width, int *height)
+{
+	if (PSGLOBAL(window))
+		glfwGetFramebufferSize(PSGLOBAL(window), width, height);
+	else
+		*width = *height = 0;
+}
 /*
 UINT GetBestRefreshRate(UINT width, UINT height, UINT depth)
 {
@@ -853,11 +884,15 @@ psSelectDevice()
 			}
 		}
 
-		if(bestFsMode < 0){
+		if(FrontEndMenuManager.m_nPrefsWindowed && bestWndMode >= 0){
+			// Windowed mode must not depend on a fullscreen mode that fits the requested size:
+			// a settings file carried over from a machine with a different display has none.
+			GcurSelVM = bestWndMode;
+		}else if(bestFsMode < 0){
 			printf("WARNING: Cannot find desired video mode, selecting device cancelled\n");
 			return FALSE;
-		}
-		GcurSelVM = bestFsMode;
+		}else
+			GcurSelVM = bestFsMode;
 
 		FrontEndMenuManager.m_nDisplayVideoMode = GcurSelVM;
 		FrontEndMenuManager.m_nPrefsVideoMode = FrontEndMenuManager.m_nDisplayVideoMode;
@@ -1039,6 +1074,11 @@ void psPostRWinit(void)
 
 	_InputInitialiseJoys();
 	_InputInitialiseMouse();
+
+#ifdef __APPLE__
+	// DualSense over Bluetooth: macOS mis-reports its buttons through HID, so read it separately.
+	DualSenseIOHID::init();
+#endif
 
 	if(!(vm.flags & rwVIDEOMODEEXCLUSIVE))
 		glfwSetWindowSize(PSGLOBAL(window), RsGlobal.maximumWidth, RsGlobal.maximumHeight);
@@ -1809,21 +1849,37 @@ void
 cursorCB(GLFWwindow* window, double xpos, double ypos) {
 	if (!FrontEndMenuManager.m_bMenuActive)
 		return;
-	
+
 	int winw, winh;
 	glfwGetWindowSize(PSGLOBAL(window), &winw, &winh);
 	FrontEndMenuManager.m_nMouseTempPosX = xpos * (RsGlobal.maximumWidth / winw);
 	FrontEndMenuManager.m_nMouseTempPosY = ypos * (RsGlobal.maximumHeight / winh);
 }
 
+// The in-game camera is driven by (cursor - lastMousePos) each frame. When the cursor enters the
+// window or the window gains focus, the cursor can be anywhere relative to that reference, which
+// would read as a huge movement and throw the camera; make the reference follow the cursor instead.
+static void
+psResyncMousePosition(GLFWwindow* window)
+{
+	double xpos, ypos;
+	glfwGetCursorPos(window, &xpos, &ypos);
+	PSGLOBAL(lastMousePos.x) = (RwInt32)xpos;
+	PSGLOBAL(lastMousePos.y) = (RwInt32)ypos;
+}
+
 void
 cursorEnterCB(GLFWwindow* window, int entered) {
 	PSGLOBAL(cursorIsInWindow) = !!entered;
+	if (entered)
+		psResyncMousePosition(window);
 }
 
 void
 windowFocusCB(GLFWwindow* window, int focused) {
 	WindowFocused = !!focused;
+	if (focused)
+		psResyncMousePosition(window);
 }
 
 void
@@ -2471,6 +2527,18 @@ void CapturePad(RwInt32 padID)
 	ControlsManager.m_NewState.numButtons = numButtons;
 	ControlsManager.m_NewState.id = glfwPad;
 	ControlsManager.m_NewState.isGamepad = glfwGetGamepadState(glfwPad, &gamepadState);
+#ifdef __APPLE__
+	{
+		// On macOS the DualSense's HID element values are synthesised by the system and come out
+		// wrong (face buttons stuck on); take its state from the raw input report instead.
+		const char *joyName = glfwGetJoystickName(glfwPad);
+		GLFWgamepadstate dualsenseState;
+		if (joyName && strstr(joyName, "DualSense") && DualSenseIOHID::read(&dualsenseState)) {
+			gamepadState = dualsenseState;
+			ControlsManager.m_NewState.isGamepad = GLFW_TRUE;
+		}
+	}
+#endif
 	if (ControlsManager.m_NewState.isGamepad) {
 		memcpy(&ControlsManager.m_NewState.mappedButtons, gamepadState.buttons, sizeof(gamepadState.buttons));
 		float lt = gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER], rt = gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
@@ -2531,6 +2599,23 @@ void CapturePad(RwInt32 padID)
 
 		if ( Abs(rightStickPos.y) > 0.3f )
 			pad->PCTempJoyState.RightStickY = (int32)(rightStickPos.y * 128.0f);
+
+		if (ControlsManager.m_NewState.isGamepad) {
+			// Analog triggers: in vehicles GTA3 accelerates/brakes through Cross/Square, so feed
+			// L2/R2 into those (GLFW reports 0.0 for axes a gamepad doesn't have; those are skipped).
+			// On foot the triggers are bound to aim and fire like button presses, so leave them alone.
+			const float lt = gamepadState.axes[GLFW_GAMEPAD_AXIS_LEFT_TRIGGER];
+			const float rt = gamepadState.axes[GLFW_GAMEPAD_AXIS_RIGHT_TRIGGER];
+			if (FindPlayerVehicle()) {
+				if (rt != 0.0f)
+					pad->PCTempJoyState.Cross  = Max(pad->PCTempJoyState.Cross,  (int16)((rt + 1.0f) * 127.5f));
+				if (lt != 0.0f)
+					pad->PCTempJoyState.Square = Max(pad->PCTempJoyState.Square, (int16)((lt + 1.0f) * 127.5f));
+			}
+			// Start pauses the game; no controller action feeds NewState.Start (cf. the XInput path).
+			if (gamepadState.buttons[GLFW_GAMEPAD_BUTTON_START])
+				pad->PCTempJoyState.Start = 255;
+		}
 	}
 
 	_psHandleVibration();
