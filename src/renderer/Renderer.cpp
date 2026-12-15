@@ -975,6 +975,11 @@ CRenderer::ConstructRenderList(void)
 {
 	ms_nNoOfVisibleEntities = 0;
 	ms_nNoOfInVisibleEntities = 0;
+	// Live NewRenderer-off must also drop the new renderer's lists:
+	// their counts are only reset in ClearForFrame (new-renderer path),
+	// so a stale count would linger after switching the toggle off.
+	ms_nNoOfVisibleVehicles = 0;
+	ms_nNoOfVisibleBuildings = 0;
 }
 	ms_vecCameraPosition = TheCamera.GetPosition();
 
