@@ -4237,82 +4237,41 @@ CPed::GoToNearestDoor(CVehicle *veh)
 	SetMoveState(PEDMOVE_RUN);
 }
 
+// FIX: If there were no translations on enter anims, there were overflows all over this function.
+// The STD assoc group can be missing/empty when its model failed to load
+// (LoadAnimFiles leaves assocList nil); every deref below must be guarded or
+// &nil[id] turns into a wild near-null pointer.
+
+static void
+SetPedEnterExitAnimOffset(AnimationId animId, CVector &offset)
+{
+	if(!CAnimManager::IsValidAnim(ASSOCGRP_STD, animId))
+		return;
+	CAnimBlendAssociation *assoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, animId);
+	if(!assoc || !assoc->hierarchy)
+		return;
+	CAnimBlendHierarchy *hier = assoc->hierarchy;
+	CAnimBlendSequence *seq = hier->sequences;
+	CAnimManager::UncompressAnimation(hier);
+	if(!seq || seq->numFrames <= 0)
+		return;
+	if(!seq->HasTranslation())
+		offset = CVector(0.0f, 0.0f, 0.0f);
+	else {
+		KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
+		offset = lastFrame->translation;
+	}
+}
+
 void
 CPed::SetAnimOffsetForEnterOrExitVehicle(void)
 {
-	// FIX: If there were no translations on enter anims, there were overflows all over this function.
-
-	CAnimBlendHierarchy *enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_JACKEDCAR_LHS)->hierarchy;
-	CAnimBlendSequence *seq = enterAssoc->sequences;
-	CAnimManager::UncompressAnimation(enterAssoc);
-	if (seq->numFrames > 0) {
-		if (!seq->HasTranslation())
-			vecPedDraggedOutCarAnimOffset = CVector(0.0f, 0.0f, 0.0f);
-		else {
-			KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
-			vecPedDraggedOutCarAnimOffset = lastFrame->translation;
-		}
-	}
-
-	enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_CAR_GET_IN_LHS)->hierarchy;
-	seq = enterAssoc->sequences;
-	CAnimManager::UncompressAnimation(enterAssoc);
-	if (seq->numFrames > 0) {
-		if (!seq->HasTranslation())
-			vecPedCarDoorAnimOffset = CVector(0.0f, 0.0f, 0.0f);
-		else {
-			KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
-			vecPedCarDoorAnimOffset = lastFrame->translation;
-		}
-	}
-
-	enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_CAR_GET_IN_LO_LHS)->hierarchy;
-	seq = enterAssoc->sequences;
-	CAnimManager::UncompressAnimation(enterAssoc);
-	if (seq->numFrames > 0) {
-		if (!seq->HasTranslation())
-			vecPedCarDoorLoAnimOffset = CVector(0.0f, 0.0f, 0.0f);
-		else {
-			KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
-			vecPedCarDoorLoAnimOffset = lastFrame->translation;
-		}
-	}
-
-	enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_QUICKJACKED)->hierarchy;
-	seq = enterAssoc->sequences;
-	CAnimManager::UncompressAnimation(enterAssoc);
-	if (seq->numFrames > 0) {
-		if (!seq->HasTranslation())
-			vecPedQuickDraggedOutCarAnimOffset = CVector(0.0f, 0.0f, 0.0f);
-		else {
-			KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
-			vecPedQuickDraggedOutCarAnimOffset = lastFrame->translation;
-		}
-	}
-
-	enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_VAN_GET_IN_REAR_LHS)->hierarchy;
-	seq = enterAssoc->sequences;
-	CAnimManager::UncompressAnimation(enterAssoc);
-	if (seq->numFrames > 0) {
-		if (!seq->HasTranslation())
-			vecPedVanRearDoorAnimOffset = CVector(0.0f, 0.0f, 0.0f);
-		else {
-			KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
-			vecPedVanRearDoorAnimOffset = lastFrame->translation;
-		}
-	}
-
-	enterAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, ANIM_STD_TRAIN_GETOUT)->hierarchy;
-	seq = enterAssoc->sequences;
-	CAnimManager::UncompressAnimation(enterAssoc);
-	if (seq->numFrames > 0) {
-		if (!seq->HasTranslation())
-			vecPedTrainDoorAnimOffset = CVector(0.0f, 0.0f, 0.0f);
-		else {
-			KeyFrameTrans *lastFrame = (KeyFrameTrans*)seq->GetKeyFrame(seq->numFrames - 1);
-			vecPedTrainDoorAnimOffset = lastFrame->translation;
-		}
-	}
+	SetPedEnterExitAnimOffset(ANIM_STD_JACKEDCAR_LHS, vecPedDraggedOutCarAnimOffset);
+	SetPedEnterExitAnimOffset(ANIM_STD_CAR_GET_IN_LHS, vecPedCarDoorAnimOffset);
+	SetPedEnterExitAnimOffset(ANIM_STD_CAR_GET_IN_LO_LHS, vecPedCarDoorLoAnimOffset);
+	SetPedEnterExitAnimOffset(ANIM_STD_QUICKJACKED, vecPedQuickDraggedOutCarAnimOffset);
+	SetPedEnterExitAnimOffset(ANIM_STD_VAN_GET_IN_REAR_LHS, vecPedVanRearDoorAnimOffset);
+	SetPedEnterExitAnimOffset(ANIM_STD_TRAIN_GETOUT, vecPedTrainDoorAnimOffset);
 }
 
 void

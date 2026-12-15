@@ -129,11 +129,13 @@ CWeaponInfo::LoadWeaponData(void)
 		weaponType = FindWeaponType(weaponName);
 
 		animAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, animToPlay);
-		animId = static_cast<AnimationId>(animAssoc->animId);
+		if(animAssoc)
+			animId = static_cast<AnimationId>(animAssoc->animId);
 
 		if (strcmp(anim2ToPlay, "null") != 0) {
 			animAssoc = CAnimManager::GetAnimAssociation(ASSOCGRP_STD, anim2ToPlay);
-			aWeaponInfo[weaponType].m_Anim2ToPlay = (AnimationId) animAssoc->animId;
+			if(animAssoc)
+				aWeaponInfo[weaponType].m_Anim2ToPlay = (AnimationId) animAssoc->animId;
 		}
 
 		CVector vecFireOffset(fireOffsetX, fireOffsetY, fireOffsetZ);

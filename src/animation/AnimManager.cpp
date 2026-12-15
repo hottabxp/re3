@@ -605,6 +605,8 @@ CAnimManager::Shutdown(void)
 void
 CAnimManager::UncompressAnimation(CAnimBlendHierarchy *hier)
 {
+	if(hier == nil)
+		return;
 	if(!hier->compressed){
 		if(hier->linkPtr){
 			hier->linkPtr->Remove();
@@ -669,6 +671,17 @@ CAnimBlendAssociation*
 CAnimManager::GetAnimAssociation(AssocGroupId groupId, const char *name)
 {
 	return ms_aAnimAssocGroups[groupId].GetAnimation(name);
+}
+
+bool
+CAnimManager::IsValidAnim(uint32 group, uint32 animId)
+{
+	if(group >= NUM_ANIM_ASSOC_GROUPS || ms_aAnimAssocGroups == nil)
+		return false;
+	CAnimBlendAssocGroup *g = &ms_aAnimAssocGroups[group];
+	if(g->assocList == nil || animId >= (uint32)g->numAssociations)
+		return false;
+	return g->assocList[animId].hierarchy != nil;
 }
 
 CAnimBlendAssociation*

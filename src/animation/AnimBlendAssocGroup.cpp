@@ -42,15 +42,21 @@ CAnimBlendAssocGroup::DestroyAssociations(void)
 CAnimBlendAssociation*
 CAnimBlendAssocGroup::GetAnimation(uint32 id)
 {
+	// &assocList[id] on a nil list is a wild near-null pointer, not nil:
+	// callers dereferencing ->hierarchy then fault at id*sizeof + offset.
+	if(assocList == nil || id >= (uint32)numAssociations)
+		return nil;
 	return &assocList[id];
 }
 
 CAnimBlendAssociation*
 CAnimBlendAssocGroup::GetAnimation(const char *name)
 {
+	if(assocList == nil || name == nil)
+		return nil;
 	int i;
 	for(i = 0; i < numAssociations; i++)
-		if(!CGeneral::faststricmp(assocList[i].hierarchy->name, name))
+		if(assocList[i].hierarchy && !CGeneral::faststricmp(assocList[i].hierarchy->name, name))
 			return &assocList[i];
 	return nil;
 }
