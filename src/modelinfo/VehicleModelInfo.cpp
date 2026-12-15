@@ -1009,9 +1009,14 @@ CVehicleModelInfo::SetEnvironmentMapCB(RpAtomic *atomic, void *data)
 	geo = RpAtomicGetGeometry(atomic);
 	hasSpec = 0;
 	RpGeometryForAllMaterials(geo, HasSpecularMaterialCB, &hasSpec);
+	// Paint materials carry their tint in the material colour, which
+	// only reaches the shader with MODULATE set; without it, geometries
+	// whose materials have no specular render flat white instead of
+	// their paint colour (two-tone cars). Set it unconditionally; env
+	// setup below stays specular-only.
+	RpGeometrySetFlags(geo, RpGeometryGetFlags(geo) | rpGEOMETRYMODULATEMATERIALCOLOR);
 	if(hasSpec){
 		RpGeometryForAllMaterials(geo, SetEnvironmentMapCB, data);
-		RpGeometrySetFlags(geo, RpGeometryGetFlags(geo) | rpGEOMETRYMODULATEMATERIALCOLOR);
 		RpMatFXAtomicEnableEffects(atomic);
 #ifdef GTA_PS2
 		if(!initialised){
