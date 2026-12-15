@@ -114,6 +114,26 @@ CRenderer::PreRender(void)
 	int i;
 	CLink<CVisibilityPlugins::AlphaObjectInfo> *node;
 
+#ifndef PS2_MATFX
+	// PC MATFX envmap ignores lighting (envMapApplyLight=false): the
+	// reflection term keeps daytime strength all night and blows out on
+	// dark paint. Scale envMapColor by the current ambient light each
+	// frame, normalized so full-day ambient (~0.65) keeps the shipped
+	// look, floored so faint reflections survive at night.
+	{
+		float fr = CTimeCycle::GetAmbientRed() / 0.65f;
+		float fg = CTimeCycle::GetAmbientGreen() / 0.65f;
+		float fb = CTimeCycle::GetAmbientBlue() / 0.65f;
+		if(fr > 1.0f) fr = 1.0f; else if(fr < 0.12f) fr = 0.12f;
+		if(fg > 1.0f) fg = 1.0f; else if(fg < 0.12f) fg = 0.12f;
+		if(fb > 1.0f) fb = 1.0f; else if(fb < 0.12f) fb = 0.12f;
+		rw::MatFX::envMapColor.red = (uint8)(128.0f * fr);
+		rw::MatFX::envMapColor.green = (uint8)(128.0f * fg);
+		rw::MatFX::envMapColor.blue = (uint8)(128.0f * fb);
+		rw::MatFX::envMapColor.alpha = 255;
+	}
+#endif
+
 	for(i = 0; i < ms_nNoOfVisibleEntities; i++)
 		ms_aVisibleEntityPtrs[i]->PreRender();
 
